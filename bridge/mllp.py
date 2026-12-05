@@ -2,7 +2,7 @@ import asyncio
 from http.client import HTTPException
 
 from .adt import Reject, acknowledgment, transaction
-from .fhir import store
+from .fhir import VisitConflict, store
 
 START, END = b"\x0b", b"\x1c\r"
 FRAME_LIMIT = 65536
@@ -21,6 +21,8 @@ def process(message, base):
         return acknowledgment(message, "AE", str(exc))
     try:
         store(base, bundle)
+    except VisitConflict as exc:
+        return acknowledgment(message, "AE", str(exc))
     except (ValueError, OSError, HTTPException):
         return acknowledgment(message, "AE", "FHIR validation or transaction failed")
     return acknowledgment(message, "AA", "Stored")

@@ -90,6 +90,23 @@ def test_invalid_second_resource_prevents_transaction(sample, monkeypatch, outco
     ],
 )
 def test_aa_requires_success_for_both_entries(sample, monkeypatch, result):
+    def post(base, path, resource=None):
+        if path.startswith("Encounter?"):
+            return {"resourceType": "Bundle", "type": "searchset", "total": 0}
+        return result
+
     monkeypatch.setattr(fhir, "validate", lambda *_: None)
-    monkeypatch.setattr(fhir, "request", lambda *_: result)
+    monkeypatch.setattr(fhir, "request", post)
     assert "\rMSA|AE|LAB-MSG-001|" in mllp.process(sample(), "unused")
+
+
+def test_visit_of_another_patient_stops_before_transaction(sample, monkeypatch):
+    def search(base, path, resource=None):
+        assert path.startswith("Encounter?"), "Transaction was sent"
+        owned = "subject%3APatient.identifier=" in path
+        return {"resourceType": "Bundle", "type": "searchset", "total": int(not owned)}
+
+    monkeypatch.setattr(fhir, "validate", lambda *_: None)
+    monkeypatch.setattr(fhir, "request", search)
+    reply = mllp.process(sample(), "unused")
+    assert reply.endswith("\rMSA|AE|LAB-MSG-001|Visit belongs to another patient\r")

@@ -1,9 +1,19 @@
 import json
+from threading import Lock
+from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+
+# Held from the visit ownership check through the transaction, so concurrent
+# connections to one bridge process cannot both pass the check for one visit.
+WRITER = Lock()
 
 
 class FhirError(ValueError):
     pass
+
+
+class VisitConflict(FhirError):
+    """The visit identifier is already stored for a different patient."""
 
 
 def request(base, path, resource=None):
@@ -40,10 +50,25 @@ def validate(base, resource):
     return outcome
 
 
+def encounters(base, query):
+    result = request(base, "Encounter?" + query + "&_summary=count")
+    if not isinstance(result, dict) or type(result.get("total")) is not int:
+        raise FhirError("Expected an Encounter search total")
+    return result["total"]
+
+
 def store(base, bundle):
     for item in bundle["entry"]:
         validate(base, item["resource"])
-    result = request(base, "", bundle)
+    patient, visit = bundle["entry"]
+    owner = patient["resource"]["identifier"][0]
+    chain = {"subject:Patient.identifier": owner["system"] + "|" + owner["value"]}
+    same_visit = visit["request"]["ifNoneExist"]
+    with WRITER:
+        owned = encounters(base, same_visit + "&" + urlencode(chain))
+        if encounters(base, same_visit) != owned:
+            raise VisitConflict("Visit belongs to another patient")
+        result = request(base, "", bundle)
     if (
         not isinstance(result, dict)
         or result.get("resourceType") != "Bundle"
