@@ -119,7 +119,15 @@ def main():
     parser.add_argument("--port", type=int, default=2575)
     parser.add_argument("--fhir", default="http://127.0.0.1:8080/fhir")
     args = parser.parse_args()
-    print(render(args.fhir, args.port))
+    try:
+        page = render(args.fhir, args.port)
+    except OSError as exc:
+        parser.exit(
+            1,
+            f"Start HAPI at {args.fhir} and python3 -m bridge on port {args.port}"
+            f" first ({exc}).\n",
+        )
+    print(page)
 
 
 if __name__ == "__main__":

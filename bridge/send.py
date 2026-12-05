@@ -27,7 +27,13 @@ def main():
     parser.add_argument("--port", type=int, default=2575)
     args = parser.parse_args()
     message = args.fixture.read_text(encoding="ascii").replace("\n", "\r")
-    print(exchange(message, args.port).replace("\r", "\n"), end="")
+    try:
+        reply = exchange(message, args.port)
+    except ConnectionRefusedError:
+        parser.exit(
+            1, f"No MLLP listener on port {args.port}. Start python3 -m bridge.\n"
+        )
+    print(reply.replace("\r", "\n"), end="")
 
 
 if __name__ == "__main__":
