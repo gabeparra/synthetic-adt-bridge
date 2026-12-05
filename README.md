@@ -60,7 +60,7 @@ Open `receipts.html` and select **Admission replay** to inspect the stored versi
 
 Before submitting the transaction, the bridge sends **each resource** to HAPI's type-level `$validate`. Errors, fatal issues or an unusable validation response stop the write. Base R4 warnings, including the recommendation for a human-readable narrative, are allowed. A single FHIR transaction then conditionally creates each resource by its namespaced identifier. The fixtures treat those identifiers as immutable. See the [R4 conditional-create specification](https://hl7.org/fhir/R4/http.html#ccreate).
 
-A complete successful transaction response yields an **AA** acknowledgment. An invalid fixture field or failed FHIR operation yields **AE**. An unsupported message header, event, version or route yields **AR**. MSA-2 echoes a usable incoming control ID. Malformed transport frames close the connection.
+A complete successful transaction response yields an **AA** acknowledgment. An invalid fixture field or failed FHIR operation yields **AE**. An unsupported message header, event, version or route yields **AR**. MSA-2 echoes a usable incoming control ID. The fixtures declare no MSH-18 character set, so a message with any byte outside ASCII also yields AR and the connection stays open for the next frame. Malformed transport frames close the connection.
 
 ## What the tests prove
 

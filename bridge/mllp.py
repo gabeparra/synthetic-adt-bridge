@@ -33,8 +33,12 @@ async def listen(base, port):
                 raw = await asyncio.wait_for(reader.readuntil(END), 30)
                 if not raw.startswith(START) or START in raw[1:] or b"\x1c" in raw[:-2]:
                     return
-                message = raw[1:-2].decode("ascii")
-                reply = await asyncio.to_thread(process, message, base)
+                body = raw[1:-2]
+                if body.isascii():
+                    reply = await asyncio.to_thread(process, body.decode("ascii"), base)
+                else:
+                    header = body.decode("ascii", "replace")
+                    reply = acknowledgment(header, "AR", "Unsupported character set")
                 writer.write(frame(reply))
                 await writer.drain()
         except (

@@ -78,6 +78,11 @@ def test_rejected_and_erroneous_messages_write_nothing(hapi, bridge_port, sample
         read_ack(stream, "AR", "LAB-MSG-001")
         sock.sendall(frame(sample().replace("TEST-V-001", "INVALID")))
         read_ack(stream, "AE", "LAB-MSG-001")
+        latin1 = sample().encode("ascii").replace(b"Unit001", b"Unit\xe9001")
+        sock.sendall(START + latin1 + END)
+        read_ack(stream, "AR", "LAB-MSG-001")
+        sock.sendall(frame(sample().replace("ADT^A01", "ADT^A03")))
+        read_ack(stream, "AR", "LAB-MSG-001")
     assert [resources(hapi, kind) for kind in ("Patient", "Encounter")] == before
 
 
