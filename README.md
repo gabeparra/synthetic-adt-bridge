@@ -2,6 +2,8 @@
 
 A personal interface lab that receives synthetic HL7 v2.5.1 messages over MLLP and writes FHIR R4 Patient and Encounter resources to a local HAPI FHIR server. Two fixtures describe the same invented patient, `TEST-P-001`, with separate admission and registration visits. The names are machine labels such as `Fixture^Unit001`.
 
+![Admission receipts showing an MLLP acknowledgment and validated HAPI resources](docs/admission-receipts.png)
+
 ## Run the checks
 
 Install uv and either rootless Podman or Docker. Allow 3 GB for the HAPI container. The first run downloads the pinned HAPI JPA starter image.
@@ -35,6 +37,16 @@ python3 -m bridge.send examples/A01.hl7
 python3 -m bridge.send examples/A04.hl7
 curl -fsS -H 'Accept: application/fhir+json' 'http://127.0.0.1:8080/fhir/Encounter?_summary=count'
 ```
+
+## Inspect a receipt session
+
+With HAPI and the listener running, send the two fixtures, an admission replay and two invalid variants. This command sends real MLLP frames, reads each ACK, queries HAPI for the accepted fixture identifiers and validates the stored resources again. It writes a self-contained report you can open locally.
+
+```sh
+python3 -m bridge.report > receipts.html
+```
+
+Open `receipts.html` and select **Admission replay** to inspect the stored versions. Select **Invalid visit** for the AE and its source message. The layout follows the dark workspaces on [my portfolio](https://gabrielparra.dev).
 
 ## What happens to a message
 
