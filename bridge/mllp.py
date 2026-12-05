@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import suppress
 from http.client import HTTPException
 
 from .adt import Reject, acknowledgment, transaction
@@ -53,6 +54,9 @@ async def listen(base, port):
             pass
         finally:
             writer.close()
-            await writer.wait_closed()
+            # A sender that resets before reading its ACK has already ended the
+            # exchange. It resends, and conditional create absorbs the retry.
+            with suppress(ConnectionError):
+                await writer.wait_closed()
 
     return await asyncio.start_server(connection, "127.0.0.1", port, limit=FRAME_LIMIT)
