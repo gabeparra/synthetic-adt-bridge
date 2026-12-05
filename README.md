@@ -1,0 +1,61 @@
+# Synthetic ADT bridge
+
+A personal interface lab that receives synthetic HL7 v2.5.1 messages over MLLP and writes FHIR R4 Patient and Encounter resources to a local HAPI FHIR server. Two fixtures describe the same invented patient, `TEST-P-001`, with separate admission and registration visits. The names are machine labels such as `Fixture^Unit001`.
+
+## Run the checks
+
+Install uv and either rootless Podman or Docker. Allow 3 GB for the HAPI container. The first run downloads the pinned HAPI JPA starter image.
+
+```sh
+make test                # Podman
+make test ENGINE=docker  # Docker
+```
+
+The suite starts HAPI with an in-memory H2 database, starts the actual bridge on a free loopback TCP port and removes the container afterward. CI uses the same suite.
+
+## Send a fixture
+
+Start the server in one terminal, wait for its startup message, then start the MLLP listener in another.
+
+```sh
+podman run --rm -p 127.0.0.1:8080:8080 \
+  -e 'SPRING_DATASOURCE_URL=jdbc:h2:mem:fhir;DB_CLOSE_DELAY=-1' \
+  docker.io/hapiproject/hapi:v8.12.0-2
+```
+
+```sh
+python3 -m bridge
+```
+
+In a third terminal, send an admission. The sender converts the fixture's display newlines to HL7 carriage returns and adds MLLP framing. Sending it again exercises conditional creation.
+
+```sh
+python3 -m bridge.send examples/A01.hl7
+python3 -m bridge.send examples/A01.hl7
+python3 -m bridge.send examples/A04.hl7
+curl -fsS -H 'Accept: application/fhir+json' 'http://127.0.0.1:8080/fhir/Encounter?_summary=count'
+```
+
+## What happens to a message
+
+| Fixture field | FHIR R4 mapping |
+| --- | --- |
+| PID-3 and PID-5 | Patient identifier in the lab namespace and fixture family/given names |
+| PV1-19 | Encounter identifier in a separate visit namespace |
+| ADT^A01 with inpatient class or ADT^A04 with outpatient class | In-progress Encounter with class IMP or AMB |
+| PV1-44 | Encounter start time with the source UTC offset |
+| Patient link | The transaction carries a temporary fullUrl. HAPI resolves it to the stored Patient reference. |
+
+Before submitting the transaction, the bridge sends **each resource** to HAPI's type-level `$validate`. Errors, fatal issues or an unusable validation response stop the write. Base R4 warnings, including the recommendation for a human-readable narrative, are allowed. A single FHIR transaction then conditionally creates each resource by its namespaced identifier. The fixtures treat those identifiers as immutable. See the [R4 conditional-create specification](https://hl7.org/fhir/R4/http.html#ccreate).
+
+A complete successful transaction response yields an **AA** acknowledgment. An invalid fixture field or failed FHIR operation yields **AE**. An unsupported message header, event, version or route yields **AR**. MSA-2 echoes a usable incoming control ID. Malformed transport frames close the connection.
+
+## What the tests prove
+
+A TCP client sends a frame in pieces, replays the admission and sends a registration on the same connection. The database then contains one Patient and two linked Encounters, each still at version 1. The test reads and validates every stored resource. A negative control removes the required Encounter status and verifies that the running HAPI validator reports an error. Other cases exercise AA, AE and AR, reject incomplete transaction responses and check that a failed second validation prevents the transaction from being sent.
+
+## Limits
+
+Synthetic records and a loopback server only. This profile accepts test-mode A01 and A04 with the specific route, identifiers, names and populated fields in the fixtures. Conditional creation preserves the first resource for an identifier. Changed demographics, visit corrections, discharges, durable message queues and clinical implementation guides are outside the lab. This personal project has never handled real patient data or run in a production healthcare interface.
+
+MIT licensed. See [LICENSE](LICENSE).
